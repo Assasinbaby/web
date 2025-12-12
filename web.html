@@ -1,0 +1,1519 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="format-detection" content="telephone=no">
+    <title>Burnout Analytics Dashboard</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --tg-bg: var(--tg-theme-bg-color, #f8fafc);
+            --tg-text: var(--tg-theme-text-color, #2c3e50);
+            --tg-hint: var(--tg-theme-hint-color, #95a5a6);
+            --tg-link: var(--tg-theme-link-color, #3395d7);
+            --tg-button: var(--tg-theme-button-color, #3395d7);
+            --tg-button-text: var(--tg-theme-button-text-color, #ffffff);
+            --tg-secondary-bg: var(--tg-theme-secondary-bg-color, #ffffff);
+            --tg-header-bg: var(--tg-theme-secondary-bg-color, #ffffff);
+            
+            --primary: #2c3e50;
+            --secondary: #3395d7;
+            --accent: #e74c3c;
+            --success: #2ecc71;
+            --warning: #f39c12;
+            --danger: #e74c3c;
+            --light: #ecf0f1;
+            --dark: #2c3e50;
+            --gray: #95a5a6;
+            --sidebar-width: 260px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--tg-bg);
+            color: var(--tg-text);
+            line-height: 1.6;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+            padding-left: env(safe-area-inset-left);
+            padding-right: env(safe-area-inset-right);
+            min-height: 100vh;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        body.loaded {
+            opacity: 1;
+        }
+
+        .app-container {
+            display: flex;
+            min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        }
+
+        /* Sidebar - адаптация для мобильных */
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--tg-secondary-bg);
+            color: var(--tg-text);
+            padding: 20px 0;
+            transition: all 0.3s ease;
+            border-right: 1px solid rgba(0,0,0,0.1);
+            box-shadow: 2px 0 10px rgba(0,0,0,0.05);
+        }
+
+        .logo {
+            padding: 0 20px 20px;
+            border-bottom: 1px solid rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+
+        .logo h1 {
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        .logo span {
+            color: var(--tg-button);
+        }
+
+        .nav-menu {
+            list-style: none;
+        }
+
+        .nav-item {
+            padding: 14px 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 16px;
+            border-left: 4px solid transparent;
+        }
+
+        .nav-item:hover {
+            background: rgba(0,0,0,0.05);
+        }
+
+        .nav-item.active {
+            background: rgba(51, 149, 215, 0.1);
+            border-left-color: var(--tg-button);
+            color: var(--tg-button);
+        }
+
+        .nav-item i {
+            width: 20px;
+            text-align: center;
+        }
+
+        /* Main Content */
+        .main-content {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .header {
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid rgba(0,0,0,0.1);
+        }
+
+        .header h2 {
+            color: var(--tg-text);
+            font-weight: 600;
+            font-size: 20px;
+            margin-bottom: 12px;
+        }
+
+        .export-buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .filter-select {
+            padding: 12px 16px;
+            border: 1px solid rgba(0,0,0,0.1);
+            border-radius: 10px;
+            background: var(--tg-secondary-bg);
+            color: var(--tg-text);
+            min-width: 160px;
+            font-size: 15px;
+            flex: 1;
+            min-height: 44px;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: var(--tg-secondary-bg);
+            padding: 16px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            border-left: 4px solid var(--secondary);
+        }
+
+        .stat-card.warning {
+            border-left-color: var(--warning);
+        }
+
+        .stat-card.danger {
+            border-left-color: var(--danger);
+        }
+
+        .stat-card.success {
+            border-left-color: var(--success);
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            margin: 8px 0;
+        }
+
+        .stat-label {
+            color: var(--tg-hint);
+            font-size: 13px;
+        }
+
+        .stat-trend {
+            font-size: 12px;
+            margin-top: 4px;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .chart-card {
+            background: var(--tg-secondary-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        .chart-card h3 {
+            margin-bottom: 12px;
+            color: var(--tg-text);
+            font-weight: 600;
+            font-size: 16px;
+        }
+
+        .chart-container {
+            height: 250px;
+            position: relative;
+        }
+
+        .employees-table {
+            background: var(--tg-secondary-bg);
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            overflow: hidden;
+        }
+
+        .table-header {
+            padding: 16px;
+            border-bottom: 1px solid rgba(0,0,0,0.1);
+        }
+
+        .table-container {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 600px;
+        }
+
+        th, td {
+            padding: 14px 16px;
+            text-align: left;
+            border-bottom: 1px solid rgba(0,0,0,0.1);
+            font-size: 14px;
+        }
+
+        th {
+            background: rgba(0,0,0,0.03);
+            font-weight: 600;
+            color: var(--tg-text);
+            position: sticky;
+            top: 0;
+        }
+
+        .risk-badge {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            display: inline-block;
+        }
+
+        .risk-low {
+            background: rgba(46, 204, 113, 0.2);
+            color: #27ae60;
+        }
+
+        .risk-medium {
+            background: rgba(243, 156, 18, 0.2);
+            color: #f39c12;
+        }
+
+        .risk-high {
+            background: rgba(231, 76, 60, 0.2);
+            color: #e74c3c;
+        }
+
+        .trend-up {
+            color: var(--success);
+        }
+
+        .trend-down {
+            color: var(--danger);
+        }
+
+        .btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 15px;
+            min-height: 44px;
+            background: var(--tg-button);
+            color: var(--tg-button-text);
+            flex: 1;
+        }
+
+        .btn:hover {
+            opacity: 0.9;
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn-success {
+            background: var(--success);
+        }
+
+        .btn-warning {
+            background: var(--warning);
+        }
+
+        .btn-primary {
+            background: var(--tg-button);
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 1px solid rgba(0,0,0,0.1);
+            border-radius: 10px;
+            background: var(--tg-secondary-bg);
+            color: var(--tg-text);
+            font-size: 15px;
+            min-height: 44px;
+        }
+
+        .search-input::placeholder {
+            color: var(--tg-hint);
+        }
+
+        .mobile-menu-btn {
+            display: none;
+            background: none;
+            border: none;
+            font-size: 20px;
+            color: var(--tg-text);
+            padding: 8px;
+            cursor: pointer;
+        }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            color: white;
+            font-size: 16px;
+            flex-direction: column;
+            gap: 12px;
+            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        }
+
+        .loading-spinner {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Мобильная адаптация */
+        @media (max-width: 768px) {
+            .app-container {
+                flex-direction: column;
+            }
+            
+            .sidebar {
+                width: 100%;
+                height: auto;
+                position: fixed;
+                top: 0;
+                left: -100%;
+                z-index: 1001;
+                height: 100vh;
+                overflow-y: auto;
+                transition: left 0.3s ease;
+                padding-top: max(20px, env(safe-area-inset-top));
+            }
+            
+            .sidebar.open {
+                left: 0;
+            }
+            
+            .main-content {
+                padding-top: calc(16px + env(safe-area-inset-top));
+            }
+            
+            .mobile-menu-btn {
+                display: block;
+                position: fixed;
+                top: max(16px, env(safe-area-inset-top));
+                left: 16px;
+                z-index: 999;
+                background: var(--tg-button);
+                color: var(--tg-button-text);
+                width: 44px;
+                height: 44px;
+                border-radius: 10px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            
+            .header h2 {
+                margin-left: 50px;
+                font-size: 18px;
+            }
+            
+            .charts-grid {
+                gap: 12px;
+            }
+            
+            .chart-card {
+                padding: 16px;
+            }
+            
+            .chart-container {
+                height: 220px;
+            }
+            
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 8px;
+            }
+            
+            .stat-card {
+                padding: 12px;
+            }
+            
+            .stat-value {
+                font-size: 20px;
+            }
+            
+            .export-buttons {
+                flex-direction: column;
+            }
+            
+            .btn {
+                width: 100%;
+            }
+            
+            .overlay {
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background: rgba(0,0,0,0.5);
+                z-index: 1000;
+                display: none;
+            }
+            
+            .overlay.show {
+                display: block;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .controls {
+                flex-direction: column;
+            }
+            
+            .filter-select {
+                min-width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- Loading Overlay -->
+        <div v-if="loading" class="loading-overlay">
+            <div class="loading-spinner"></div>
+            <div>{{ loadingMessage }}</div>
+        </div>
+
+        <!-- Мобильное меню кнопка -->
+        <button class="mobile-menu-btn" @click="toggleSidebar">
+            <i class="fas fa-bars"></i>
+        </button>
+
+        <!-- Overlay для мобильного меню -->
+        <div class="overlay" :class="{ show: sidebarOpen }" @click="closeSidebar"></div>
+
+        <div class="app-container">
+            <!-- Sidebar -->
+            <div class="sidebar" :class="{ open: sidebarOpen }">
+                <div class="logo">
+                    <h1>Burnout<span>Analytics</span></h1>
+                    <p style="font-size: 12px; color: var(--tg-hint); margin-top: 4px;" v-if="userInfo">
+                        {{ userInfo.first_name }}
+                    </p>
+                </div>
+                <ul class="nav-menu">
+                    <li class="nav-item" :class="{ active: activeTab === 'dashboard' }" @click="switchTab('dashboard'); closeSidebar();">
+                        <i class="fas fa-chart-line"></i>
+                        <span>Дашборд</span>
+                    </li>
+                    <li class="nav-item" :class="{ active: activeTab === 'employees' }" @click="switchTab('employees'); closeSidebar();">
+                        <i class="fas fa-users"></i>
+                        <span>Сотрудники</span>
+                    </li>
+                    <li class="nav-item" :class="{ active: activeTab === 'analytics' }" @click="switchTab('analytics'); closeSidebar();">
+                        <i class="fas fa-chart-bar"></i>
+                        <span>Аналитика</span>
+                    </li>
+                    <li class="nav-item" :class="{ active: activeTab === 'recommendations' }" @click="switchTab('recommendations'); closeSidebar();">
+                        <i class="fas fa-lightbulb"></i>
+                        <span>Рекомендации</span>
+                    </li>
+                    <li class="nav-item" @click="sendTestData">
+                        <i class="fas fa-paper-plane"></i>
+                        <span>Отправить отчет</span>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- Main Content -->
+            <div class="main-content">
+                <!-- Dashboard Tab -->
+                <div v-if="activeTab === 'dashboard'" class="tab-content">
+                    <div class="header">
+                        <h2>Обзор выгорания сотрудников</h2>
+                        <div class="export-buttons">
+                            <button class="btn btn-success" @click="exportCSV">
+                                <i class="fas fa-file-csv"></i> CSV
+                            </button>
+                            <button class="btn btn-warning" @click="exportPDF">
+                                <i class="fas fa-file-pdf"></i> PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Filters -->
+                    <div class="controls">
+                        <select class="filter-select" v-model="filters.department" @change="updateCharts">
+                            <option value="all">Все отделы</option>
+                            <option v-for="dept in departments" :value="dept.id">{{ dept.name }}</option>
+                        </select>
+                        
+                        <select class="filter-select" v-model="filters.location" @change="updateCharts">
+                            <option value="all">Все города</option>
+                            <option v-for="loc in locations" :value="loc.id">{{ loc.name }}</option>
+                        </select>
+                        
+                        <select class="filter-select" v-model="filters.risk" @change="updateCharts">
+                            <option value="all">Все уровни риска</option>
+                            <option value="low">Низкий риск</option>
+                            <option value="medium">Средний риск</option>
+                            <option value="high">Высокий риск</option>
+                        </select>
+                    </div>
+
+                    <!-- Statistics -->
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-label">Сотрудников</div>
+                            <div class="stat-value">{{ filteredEmployees.length }}</div>
+                            <div class="stat-trend">Всего: {{ employees.length }}</div>
+                        </div>
+                        
+                        <div class="stat-card warning">
+                            <div class="stat-label">Среднее выгорание</div>
+                            <div class="stat-value">{{ averageBurnout }}%</div>
+                            <div class="stat-trend" :class="burnoutTrend > 0 ? 'trend-down' : 'trend-up'">
+                                <i :class="burnoutTrend > 0 ? 'fas fa-arrow-up' : 'fas fa-arrow-down'"></i>
+                                {{ Math.abs(burnoutTrend) }}%
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card danger">
+                            <div class="stat-label">Высокий риск</div>
+                            <div class="stat-value">{{ highRiskCount }}</div>
+                            <div class="stat-trend">{{ highRiskPercentage }}%</div>
+                        </div>
+                        
+                        <div class="stat-card success">
+                            <div class="stat-label">Низкий риск</div>
+                            <div class="stat-value">{{ lowRiskCount }}</div>
+                            <div class="stat-trend">{{ lowRiskPercentage }}%</div>
+                        </div>
+                    </div>
+
+                    <!-- Charts -->
+                    <div class="charts-grid">
+                        <div class="chart-card">
+                            <h3>Уровни выгорания</h3>
+                            <div class="chart-container">
+                                <canvas ref="distributionChart"></canvas>
+                            </div>
+                        </div>
+                        
+                        <div class="chart-card">
+                            <h3>Выгорание по отделам</h3>
+                            <div class="chart-container">
+                                <canvas ref="departmentChart"></canvas>
+                            </div>
+                        </div>
+                        
+                        <div class="chart-card">
+                            <h3>KPI и выгорание</h3>
+                            <div class="chart-container">
+                                <canvas ref="kpiBurnoutChart"></canvas>
+                            </div>
+                        </div>
+                        
+                        <div class="chart-card">
+                            <h3>Динамика по месяцам</h3>
+                            <div class="chart-container">
+                                <canvas ref="trendChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Employees Tab -->
+                <div v-if="activeTab === 'employees'" class="tab-content">
+                    <div class="header">
+                        <h2>Детализация по сотрудникам</h2>
+                        <div class="export-buttons">
+                            <button class="btn btn-success" @click="exportCSV">
+                                <i class="fas fa-file-csv"></i> CSV
+                            </button>
+                            <button class="btn btn-warning" @click="exportPDF">
+                                <i class="fas fa-file-pdf"></i> PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <input type="text" placeholder="Поиск сотрудника..." v-model="searchQuery" 
+                           class="search-input" style="margin-bottom: 16px;">
+
+                    <div class="employees-table">
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Сотрудник</th>
+                                        <th>Отдел</th>
+                                        <th>Выгорание</th>
+                                        <th>Риск</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="employee in filteredEmployees" :key="employee.id">
+                                        <td>{{ employee.full_name }}</td>
+                                        <td>{{ getDepartmentName(employee.department_id) }}</td>
+                                        <td>
+                                            <div style="display: flex; align-items: center; gap: 8px;">
+                                                <div class="progress-bar" style="background: rgba(0,0,0,0.1); height: 8px; border-radius: 4px; width: 60px;">
+                                                    <div :style="{ 
+                                                        width: (employee.burnout_level / 4 * 100) + '%', 
+                                                        height: '100%', 
+                                                        background: getBurnoutColor(employee.burnout_level),
+                                                        borderRadius: '4px'
+                                                    }"></div>
+                                                </div>
+                                                <span style="font-size: 12px;">{{ getBurnoutText(employee.burnout_level) }}</span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="risk-badge" :class="'risk-' + employee.risk_level">
+                                                {{ getRiskText(employee.risk_level) }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Analytics Tab -->
+                <div v-if="activeTab === 'analytics'" class="tab-content">
+                    <div class="header">
+                        <h2>Глубокая аналитика</h2>
+                    </div>
+
+                    <div class="charts-grid">
+                        <div class="chart-card">
+                            <h3>Факторы выгорания</h3>
+                            <div class="chart-container">
+                                <canvas ref="factorsChart"></canvas>
+                            </div>
+                        </div>
+                        
+                        <div class="chart-card">
+                            <h3>Выгорание по стажу</h3>
+                            <div class="chart-container">
+                                <canvas ref="experienceChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recommendations Tab -->
+                <div v-if="activeTab === 'recommendations'" class="tab-content">
+                    <div class="header">
+                        <h2>Рекомендации</h2>
+                    </div>
+
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <h3>Для отдела {{ getDepartmentName(filters.department) }}</h3>
+                            <ul style="list-style: none; padding: 0; margin-top: 12px;">
+                                <li v-for="(rec, index) in departmentRecommendations" :key="index" 
+                                    style="padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,0.1); font-size: 14px;">
+                                    <i class="fas fa-check-circle" style="color: var(--success); margin-right: 8px;"></i>
+                                    {{ rec }}
+                                </li>
+                            </ul>
+                        </div>
+                        
+                        <div class="stat-card warning">
+                            <h3>Общие рекомендации</h3>
+                            <ul style="list-style: none; padding: 0; margin-top: 12px;">
+                                <li v-for="(rec, index) in generalRecommendations" :key="index" 
+                                    style="padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,0.1); font-size: 14px;">
+                                    <i class="fas fa-lightbulb" style="color: var(--warning); margin-right: 8px;"></i>
+                                    {{ rec }}
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted, watch, nextTick } = Vue;
+        
+        createApp({
+            setup() {
+                // Telegram Web App API
+                const tg = window.Telegram.WebApp;
+                
+                // Инициализация Telegram Web App
+                tg.expand(); // Растягиваем на весь экран
+                tg.ready();  // Сообщаем о готовности
+                
+                // Получаем данные пользователя
+                const userInfo = ref(tg.initDataUnsafe.user || null);
+                
+                // Реактивные данные
+                const activeTab = ref('dashboard');
+                const filters = ref({
+                    department: 'all',
+                    location: 'all',
+                    risk: 'all'
+                });
+                const searchQuery = ref('');
+                const loading = ref(true);
+                const loadingMessage = ref('Загрузка данных...');
+                const sidebarOpen = ref(false);
+                
+                // Данные (теперь они симулируются, но могут быть из Telegram)
+                const employees = ref([]);
+                const departments = ref([]);
+                const locations = ref([]);
+                
+                // Инициализация демо-данных
+                const initDemoData = () => {
+                    departments.value = [
+                        { id: 1, name: "Клиентский сервис", description: "Отдел работы с клиентами" },
+                        { id: 2, name: "Продажи", description: "Отдел продаж" },
+                        { id: 3, name: "Логистика", description: "Отдел логистики" },
+                        { id: 4, name: "Разработка", description: "IT отдел" },
+                        { id: 5, name: "Управление", description: "Руководство" }
+                    ];
+                    
+                    locations.value = [
+                        { id: 1, name: "Москва", timezone: "UTC+3" },
+                        { id: 2, name: "Санкт-Петербург", timezone: "UTC+3" },
+                        { id: 3, name: "Новосибирск", timezone: "UTC+7" },
+                        { id: 4, name: "Казань", timezone: "UTC+3" }
+                    ];
+                    
+                    // Генерация демо-данных сотрудников
+                    const demoEmployees = [];
+                    const names = [
+                        "Иванов Иван", "Петрова Анна", "Сидоров Алексей", "Кузнецова Мария",
+                        "Смирнов Дмитрий", "Попова Екатерина", "Васильев Андрей", "Новикова Ольга"
+                    ];
+                    
+                    const positions = [
+                        "Менеджер", "Специалист", "Аналитик", "Разработчик",
+                        "Дизайнер", "Тестировщик", "Руководитель", "Консультант"
+                    ];
+                    
+                    for (let i = 1; i <= 20; i++) {
+                        demoEmployees.push({
+                            id: i,
+                            full_name: names[Math.floor(Math.random() * names.length)] + " " + (i < 10 ? "0" + i : i),
+                            department_id: Math.floor(Math.random() * 5) + 1,
+                            location_id: Math.floor(Math.random() * 4) + 1,
+                            position: positions[Math.floor(Math.random() * positions.length)],
+                            experience: Math.floor(Math.random() * 60) + 12,
+                            age: Math.floor(Math.random() * 25) + 25,
+                            burnout_level: Math.floor(Math.random() * 4) + 1,
+                            risk_level: ['low', 'medium', 'high'][Math.floor(Math.random() * 3)],
+                            kpi: (Math.random() * 0.5 + 0.5).toFixed(2),
+                            last_survey_date: new Date(Date.now() - Math.random() * 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+                        });
+                    }
+                    
+                    employees.value = demoEmployees;
+                };
+                
+                // Computed свойства
+                const filteredEmployees = computed(() => {
+                    let filtered = employees.value;
+                    
+                    if (filters.value.department !== 'all') {
+                        filtered = filtered.filter(emp => emp.department_id == filters.value.department);
+                    }
+                    
+                    if (filters.value.location !== 'all') {
+                        filtered = filtered.filter(emp => emp.location_id == filters.value.location);
+                    }
+                    
+                    if (filters.value.risk !== 'all') {
+                        filtered = filtered.filter(emp => emp.risk_level === filters.value.risk);
+                    }
+                    
+                    if (searchQuery.value) {
+                        const query = searchQuery.value.toLowerCase();
+                        filtered = filtered.filter(emp => 
+                            emp.full_name.toLowerCase().includes(query) ||
+                            emp.position.toLowerCase().includes(query)
+                        );
+                    }
+                    
+                    return filtered;
+                });
+                
+                const averageBurnout = computed(() => {
+                    if (filteredEmployees.value.length === 0) return 0;
+                    const total = filteredEmployees.value.reduce((sum, emp) => sum + emp.burnout_level, 0);
+                    return Math.round((total / filteredEmployees.value.length) / 4 * 100);
+                });
+                
+                const burnoutTrend = computed(() => {
+                    return -2.5;
+                });
+                
+                const highRiskCount = computed(() => {
+                    return filteredEmployees.value.filter(emp => emp.risk_level === 'high').length;
+                });
+                
+                const highRiskPercentage = computed(() => {
+                    if (filteredEmployees.value.length === 0) return 0;
+                    return Math.round((highRiskCount.value / filteredEmployees.value.length) * 100);
+                });
+                
+                const lowRiskCount = computed(() => {
+                    return filteredEmployees.value.filter(emp => emp.risk_level === 'low').length;
+                });
+                
+                const lowRiskPercentage = computed(() => {
+                    if (filteredEmployees.value.length === 0) return 0;
+                    return Math.round((lowRiskCount.value / filteredEmployees.value.length) * 100);
+                });
+                
+                const departmentRecommendations = computed(() => {
+                    const deptId = filters.value.department;
+                    
+                    const recommendations = {
+                        'all': [
+                            'Регулярные опросы удовлетворенности',
+                            'Программа менторства',
+                            'Ротация задач',
+                            'Анонимные опросы'
+                        ],
+                        '1': [
+                            'Система эскалации кейсов',
+                            'Ограничение одновременных обращений',
+                            '"Тихие часы" для концентрации',
+                            'Обучение работе со сложными клиентами'
+                        ],
+                        '2': [
+                            'Пересмотр системы KPI',
+                            'Поддержка после неудачных сделок',
+                            'Тренинги по стресс-менеджменту',
+                            'База успешных кейсов'
+                        ],
+                        '3': [
+                            'Оптимизация маршрутов',
+                            'Система премирования',
+                            'Качественная экипировка',
+                            'Система взаимозаменяемости'
+                        ],
+                        '4': [
+                            'Гибкие методологии',
+                            'Ограничение проектов',
+                            'Code review',
+                            'Технические воркшопы'
+                        ]
+                    };
+                    
+                    return recommendations[deptId] || recommendations['all'];
+                });
+                
+                const generalRecommendations = computed(() => [
+                    'Корпоративный психолог',
+                    'Гибкий график работы',
+                    'Программа wellness',
+                    'Обучение руководителей',
+                    'Система обратной связи'
+                ]);
+
+                // Методы
+                const switchTab = (tabName) => {
+                    activeTab.value = tabName;
+                    nextTick(() => {
+                        updateChartsForTab(tabName);
+                    });
+                };
+                
+                const toggleSidebar = () => {
+                    sidebarOpen.value = !sidebarOpen.value;
+                };
+                
+                const closeSidebar = () => {
+                    sidebarOpen.value = false;
+                };
+                
+                const updateCharts = () => {
+                    updateChartsForTab(activeTab.value);
+                };
+                
+                const updateChartsForTab = (tabName) => {
+                    nextTick(() => {
+                        if (tabName === 'dashboard') {
+                            createDistributionChart();
+                            createDepartmentChart();
+                            createKpiBurnoutChart();
+                            createTrendChart();
+                        } else if (tabName === 'analytics') {
+                            createFactorsChart();
+                            createExperienceChart();
+                        }
+                    });
+                };
+                
+                const getDepartmentName = (deptId) => {
+                    const dept = departments.value.find(d => d.id == deptId);
+                    return dept ? dept.name : 'Неизвестный отдел';
+                };
+                
+                const getLocationName = (locationId) => {
+                    const loc = locations.value.find(l => l.id == locationId);
+                    return loc ? loc.name : 'Неизвестная локация';
+                };
+                
+                const getBurnoutText = (level) => {
+                    switch(level) {
+                        case 1: return 'Низкий';
+                        case 2: return 'Средний';
+                        case 3: return 'Высокий';
+                        case 4: return 'Критический';
+                        default: return 'Не определен';
+                    }
+                };
+                
+                const getBurnoutColor = (level) => {
+                    switch(level) {
+                        case 1: return '#2ecc71';
+                        case 2: return '#f39c12';
+                        case 3: return '#e67e22';
+                        case 4: return '#e74c3c';
+                        default: return '#95a5a6';
+                    }
+                };
+                
+                const getRiskText = (risk) => {
+                    switch(risk) {
+                        case 'low': return 'Низкий';
+                        case 'medium': return 'Средний';
+                        case 'high': return 'Высокий';
+                        default: return risk;
+                    }
+                };
+                
+                const formatDate = (dateString) => {
+                    if (!dateString) return 'Не проходил';
+                    return new Date(dateString).toLocaleDateString('ru-RU');
+                };
+                
+                // Отправка данных в Telegram
+                const sendTestData = () => {
+                    const data = {
+                        action: 'report_data',
+                        timestamp: new Date().toISOString(),
+                        stats: {
+                            totalEmployees: filteredEmployees.value.length,
+                            averageBurnout: averageBurnout.value,
+                            highRiskCount: highRiskCount.value,
+                            lowRiskCount: lowRiskCount.value
+                        }
+                    };
+                    
+                    tg.showAlert('Данные будут отправлены в Telegram');
+                    
+                    // Отправляем данные через Telegram Web App
+                    setTimeout(() => {
+                        tg.sendData(JSON.stringify(data));
+                        tg.showAlert('Данные успешно отправлены!');
+                    }, 500);
+                };
+                
+                // Экспорт отчетов
+                const exportCSV = () => {
+                    const headers = ['ФИО', 'Отдел', 'Город', 'Выгорание', 'KPI', 'Риск'];
+                    const csvContent = [
+                        headers.join(','),
+                        ...filteredEmployees.value.map(emp => [
+                            emp.full_name,
+                            getDepartmentName(emp.department_id),
+                            getLocationName(emp.location_id),
+                            getBurnoutText(emp.burnout_level),
+                            (emp.kpi * 100).toFixed(1) + '%',
+                            getRiskText(emp.risk_level)
+                        ].join(','))
+                    ].join('\n');
+                    
+                    tg.showAlert('CSV файл будет скачан');
+                    
+                    // Создаем и скачиваем файл
+                    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                    const link = document.createElement('a');
+                    const url = URL.createObjectURL(blob);
+                    link.setAttribute('href', url);
+                    link.setAttribute('download', `burnout_report_${new Date().toISOString().split('T')[0]}.csv`);
+                    link.style.visibility = 'hidden';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                };
+                
+                const exportPDF = () => {
+                    const { jsPDF } = window.jspdf;
+                    const doc = new jsPDF();
+                    
+                    doc.setFontSize(16);
+                    doc.text('Отчет по выгоранию сотрудников', 20, 20);
+                    doc.setFontSize(10);
+                    doc.text(`Сгенерировано: ${new Date().toLocaleDateString('ru-RU')}`, 20, 30);
+                    doc.text(`Пользователь: ${userInfo.value?.first_name || 'Telegram User'}`, 20, 40);
+                    
+                    doc.setFontSize(12);
+                    doc.text('Ключевая статистика:', 20, 55);
+                    doc.setFontSize(10);
+                    doc.text(`Всего сотрудников: ${filteredEmployees.value.length}`, 20, 65);
+                    doc.text(`Средний уровень выгорания: ${averageBurnout.value}%`, 20, 75);
+                    doc.text(`Сотрудников с высоким риском: ${highRiskCount.value}`, 20, 85);
+                    
+                    const tableData = filteredEmployees.value.map(emp => [
+                        emp.full_name,
+                        getDepartmentName(emp.department_id),
+                        getBurnoutText(emp.burnout_level),
+                        (emp.kpi * 100).toFixed(1) + '%',
+                        getRiskText(emp.risk_level)
+                    ]);
+                    
+                    doc.autoTable({
+                        startY: 100,
+                        head: [['ФИО', 'Отдел', 'Выгорание', 'KPI', 'Риск']],
+                        body: tableData,
+                        styles: { fontSize: 8 },
+                        headStyles: { fillColor: [51, 149, 215] }
+                    });
+                    
+                    tg.showAlert('PDF файл будет скачан');
+                    
+                    // Скачиваем PDF
+                    doc.save(`burnout_report_${new Date().toISOString().split('T')[0]}.pdf`);
+                };
+                
+                // Графики
+                let chartInstances = {};
+                
+                const createDistributionChart = () => {
+                    const ctx = distributionChart.value?.getContext('2d');
+                    if (!ctx) return;
+                    
+                    if (chartInstances.distribution) {
+                        chartInstances.distribution.destroy();
+                    }
+                    
+                    const burnoutCounts = {
+                        low: filteredEmployees.value.filter(emp => emp.burnout_level === 1).length,
+                        medium: filteredEmployees.value.filter(emp => emp.burnout_level === 2).length,
+                        high: filteredEmployees.value.filter(emp => emp.burnout_level === 3).length,
+                        critical: filteredEmployees.value.filter(emp => emp.burnout_level === 4).length
+                    };
+                    
+                    chartInstances.distribution = new Chart(ctx, {
+                        type: 'doughnut',
+                        data: {
+                            labels: ['Низкий', 'Средний', 'Высокий', 'Критический'],
+                            datasets: [{
+                                data: [burnoutCounts.low, burnoutCounts.medium, burnoutCounts.high, burnoutCounts.critical],
+                                backgroundColor: [
+                                    'rgba(46, 204, 113, 0.8)',
+                                    'rgba(243, 156, 18, 0.8)',
+                                    'rgba(230, 126, 34, 0.8)',
+                                    'rgba(231, 76, 60, 0.8)'
+                                ],
+                                borderColor: [
+                                    'rgb(46, 204, 113)',
+                                    'rgb(243, 156, 18)',
+                                    'rgb(230, 126, 34)',
+                                    'rgb(231, 76, 60)'
+                                ],
+                                borderWidth: 1
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: {
+                                    position: 'bottom',
+                                    labels: {
+                                        font: {
+                                            size: 12
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                };
+                
+                const createDepartmentChart = () => {
+                    const ctx = departmentChart.value?.getContext('2d');
+                    if (!ctx) return;
+                    
+                    if (chartInstances.department) {
+                        chartInstances.department.destroy();
+                    }
+                    
+                    // Группируем по отделам
+                    const deptData = {};
+                    departments.value.forEach(dept => {
+                        const deptEmployees = filteredEmployees.value.filter(emp => emp.department_id === dept.id);
+                        if (deptEmployees.length > 0) {
+                            const avgBurnout = deptEmployees.reduce((sum, emp) => sum + emp.burnout_level, 0) / deptEmployees.length;
+                            deptData[dept.name] = (avgBurnout / 4 * 100).toFixed(1);
+                        }
+                    });
+                    
+                    chartInstances.department = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: Object.keys(deptData),
+                            datasets: [{
+                                label: 'Среднее выгорание, %',
+                                data: Object.values(deptData),
+                                backgroundColor: 'rgba(51, 149, 215, 0.7)',
+                                borderColor: 'rgb(51, 149, 215)',
+                                borderWidth: 1
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    max: 100,
+                                    ticks: {
+                                        callback: function(value) {
+                                            return value + '%';
+                                        }
+                                    }
+                                }
+                            },
+                            plugins: {
+                                legend: {
+                                    display: false
+                                }
+                            }
+                        }
+                    });
+                };
+                
+                const createKpiBurnoutChart = () => {
+                    const ctx = kpiBurnoutChart.value?.getContext('2d');
+                    if (!ctx) return;
+                    
+                    if (chartInstances.kpiBurnout) {
+                        chartInstances.kpiBurnout.destroy();
+                    }
+                    
+                    // Берем первые 10 сотрудников для наглядности
+                    const sampleEmployees = filteredEmployees.value.slice(0, 10);
+                    
+                    chartInstances.kpiBurnout = new Chart(ctx, {
+                        type: 'scatter',
+                        data: {
+                            datasets: [{
+                                label: 'KPI vs Выгорание',
+                                data: sampleEmployees.map(emp => ({
+                                    x: emp.kpi * 100,
+                                    y: (emp.burnout_level / 4 * 100)
+                                })),
+                                backgroundColor: sampleEmployees.map(emp => 
+                                    emp.risk_level === 'high' ? 'rgba(231, 76, 60, 0.7)' :
+                                    emp.risk_level === 'medium' ? 'rgba(243, 156, 18, 0.7)' :
+                                    'rgba(46, 204, 113, 0.7)'
+                                ),
+                                borderColor: sampleEmployees.map(emp => 
+                                    emp.risk_level === 'high' ? 'rgb(231, 76, 60)' :
+                                    emp.risk_level === 'medium' ? 'rgb(243, 156, 18)' :
+                                    'rgb(46, 204, 113)'
+                                ),
+                                borderWidth: 1,
+                                pointRadius: 6
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                x: {
+                                    title: {
+                                        display: true,
+                                        text: 'KPI, %'
+                                    },
+                                    min: 50,
+                                    max: 100
+                                },
+                                y: {
+                                    title: {
+                                        display: true,
+                                        text: 'Уровень выгорания, %'
+                                    },
+                                    min: 0,
+                                    max: 100
+                                }
+                            }
+                        }
+                    });
+                };
+                
+                const createTrendChart = () => {
+                    const ctx = trendChart.value?.getContext('2d');
+                    if (!ctx) return;
+                    
+                    if (chartInstances.trend) {
+                        chartInstances.trend.destroy();
+                    }
+                    
+                    // Демо-данные тренда
+                    const months = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+                    const currentMonth = new Date().getMonth();
+                    const trendData = months.map((month, index) => {
+                        const base = 35;
+                        const variation = Math.sin(index * 0.5) * 10 + Math.random() * 5;
+                        return Math.max(10, Math.min(80, base + variation));
+                    });
+                    
+                    chartInstances.trend = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: months,
+                            datasets: [{
+                                label: 'Среднее выгорание',
+                                data: trendData,
+                                borderColor: 'rgb(51, 149, 215)',
+                                backgroundColor: 'rgba(51, 149, 215, 0.1)',
+                                borderWidth: 2,
+                                fill: true,
+                                tension: 0.4
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    max: 100,
+                                    ticks: {
+                                        callback: function(value) {
+                                            return value + '%';
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                };
+                
+                const createFactorsChart = () => {
+                    const ctx = factorsChart.value?.getContext('2d');
+                    if (!ctx) return;
+                    
+                    if (chartInstances.factors) {
+                        chartInstances.factors.destroy();
+                    }
+                    
+                    chartInstances.factors = new Chart(ctx, {
+                        type: 'radar',
+                        data: {
+                            labels: ['Нагрузка', 'Контроль', 'Вознаграждение', 'Сообщество', 'Справедливость', 'Ценности'],
+                            datasets: [{
+                                label: 'Факторы выгорания',
+                                data: [65, 45, 70, 60, 55, 75],
+                                backgroundColor: 'rgba(51, 149, 215, 0.2)',
+                                borderColor: 'rgb(51, 149, 215)',
+                                pointBackgroundColor: 'rgb(51, 149, 215)',
+                                pointBorderColor: '#fff',
+                                pointHoverBackgroundColor: '#fff',
+                                pointHoverBorderColor: 'rgb(51, 149, 215)'
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                r: {
+                                    angleLines: {
+                                        display: true
+                                    },
+                                    suggestedMin: 0,
+                                    suggestedMax: 100
+                                }
+                            }
+                        }
+                    });
+                };
+                
+                const createExperienceChart = () => {
+                    const ctx = experienceChart.value?.getContext('2d');
+                    if (!ctx) return;
+                    
+                    if (chartInstances.experience) {
+                        chartInstances.experience.destroy();
+                    }
+                    
+                    // Группируем по опыту
+                    const experienceGroups = {
+                        '0-1 год': filteredEmployees.value.filter(emp => emp.experience <= 12).length,
+                        '1-3 года': filteredEmployees.value.filter(emp => emp.experience > 12 && emp.experience <= 36).length,
+                        '3-5 лет': filteredEmployees.value.filter(emp => emp.experience > 36 && emp.experience <= 60).length,
+                        '5+ лет': filteredEmployees.value.filter(emp => emp.experience > 60).length
+                    };
+                    
+                    chartInstances.experience = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: Object.keys(experienceGroups),
+                            datasets: [{
+                                label: 'Количество сотрудников',
+                                data: Object.values(experienceGroups),
+                                backgroundColor: 'rgba(155, 89, 182, 0.7)',
+                                borderColor: 'rgb(155, 89, 182)',
+                                borderWidth: 1
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    ticks: {
+                                        stepSize: 1
+                                    }
+                                }
+                            },
+                            plugins: {
+                                legend: {
+                                    display: false
+                                }
+                            }
+                        }
+                    });
+                };
+                
+                // Инициализация
+                onMounted(() => {
+                    // Инициализируем демо-данные
+                    initDemoData();
+                    
+                    // Настраиваем кнопку "Назад" в Telegram
+                    tg.BackButton.show();
+                    tg.BackButton.onClick(() => {
+                        if (sidebarOpen.value) {
+                            closeSidebar();
+                        } else if (activeTab.value !== 'dashboard') {
+                            switchTab('dashboard');
+                        } else {
+                            tg.close();
+                        }
+                    });
+                    
+                    // Обновляем видимость кнопки "Назад"
+                    watch(activeTab, (newTab) => {
+                        if (newTab === 'dashboard' && !sidebarOpen.value) {
+                            tg.BackButton.setText('Закрыть');
+                        } else {
+                            tg.BackButton.setText('Назад');
+                        }
+                    });
+                    
+                    // Обновляем тему при изменении
+                    tg.onEvent('themeChanged', () => {
+                        // Можно добавить логику для смены темы
+                        document.documentElement.style.setProperty('--tg-bg', tg.themeParams.bg_color || '#f8fafc');
+                        document.documentElement.style.setProperty('--tg-text', tg.themeParams.text_color || '#2c3e50');
+                    });
+                    
+                    // Скрываем загрузку
+                    setTimeout(() => {
+                        loading.value = false;
+                        document.body.classList.add('loaded');
+                        
+                        // Показываем данные
+                        nextTick(() => {
+                            updateChartsForTab('dashboard');
+                        });
+                    }, 1000);
+                });
+                
+                return {
+                    // Данные
+                    activeTab,
+                    filters,
+                    searchQuery,
+                    employees,
+                    departments,
+                    locations,
+                    loading,
+                    loadingMessage,
+                    sidebarOpen,
+                    userInfo,
+                    
+                    // Computed
+                    filteredEmployees,
+                    averageBurnout,
+                    burnoutTrend,
+                    highRiskCount,
+                    highRiskPercentage,
+                    lowRiskCount,
+                    lowRiskPercentage,
+                    departmentRecommendations,
+                    generalRecommendations,
+                    
+                    // Методы
+                    switchTab,
+                    toggleSidebar,
+                    closeSidebar,
+                    updateCharts,
+                    getDepartmentName,
+                    getLocationName,
+                    getBurnoutText,
+                    getBurnoutColor,
+                    getRiskText,
+                    formatDate,
+                    exportCSV,
+                    exportPDF,
+                    sendTestData
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
